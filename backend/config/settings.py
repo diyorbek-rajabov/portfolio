@@ -154,10 +154,9 @@ if AWS_STORAGE_BUCKET_NAME:
     AWS_DEFAULT_ACL = None
     AWS_S3_FILE_OVERWRITE = False
     MEDIA_STORAGE_BACKEND = "storages.backends.s3.S3Storage"
-elif env("CLOUDINARY_URL"):
-    # Cloudinary (free, no card): the SDK reads CLOUDINARY_URL from the environment itself.
-    CLOUDINARY_FOLDER = env("CLOUDINARY_FOLDER", "portfolio")
-    MEDIA_STORAGE_BACKEND = "apps.core.storage.CloudinaryMediaStorage"
+elif env("DJANGO_MEDIA_STORAGE") == "database":
+    # Hosts that wipe their disk on restart (Render free): keep the few media files in Postgres.
+    MEDIA_STORAGE_BACKEND = "apps.core.storage.DatabaseMediaStorage"
 else:
     MEDIA_STORAGE_BACKEND = "django.core.files.storage.FileSystemStorage"
 

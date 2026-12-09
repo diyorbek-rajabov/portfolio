@@ -4,7 +4,7 @@ from django.urls import include, path, re_path
 from django.views.static import serve
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 
-from apps.core.views import health
+from apps.core.views import health, media_file
 
 admin.site.site_header = "Portfolio — Django Admin"
 admin.site.site_title = "Portfolio Admin"
@@ -19,7 +19,9 @@ urlpatterns = [
     path("api/docs/", SpectacularSwaggerView.as_view(url_name="schema"), name="docs"),
 ]
 
-if settings.SERVE_MEDIA:
+if settings.STORAGES["default"]["BACKEND"] == "apps.core.storage.DatabaseMediaStorage":
+    urlpatterns += [re_path(r"^media/(?P<path>.+)$", media_file, name="media-file")]
+elif settings.SERVE_MEDIA:
     urlpatterns += [
         re_path(r"^media/(?P<path>.*)$", serve, {"document_root": settings.MEDIA_ROOT}),
     ]

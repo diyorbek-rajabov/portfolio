@@ -6,7 +6,8 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import SimpleTestCase, override_settings
+from django.http import Http404
+from django.test import RequestFactory, TestCase, override_settings
 from PIL import Image
 from rest_framework.test import APITestCase
 
@@ -283,42 +284,44 @@ class AdminCrudTests(BaseAPITest):
         self.assertIn("projects", res.data["stats"])
 
 
-class CloudinaryMediaStorageTests(SimpleTestCase):
-    """The Cloudinary backend maps Django paths to public ids without calling the network in tests."""
 
-    def setUp(self):
-        import cloudinary
+@override_settings(
+    STORAGES={
+        "default": {"BACKEND": "apps.core.storage.DatabaseMediaStorage"},
+        "staticfiles": {"BACKEND": "django.contrib.staticfiles.storage.StaticFilesStorage"},
+    }
+)
+class DatabaseMediaStorageTests(TestCase):
+    """Uploaded media survive a wiped disk: they live in the database and are served from there."""
 
-        from apps.core.storage import CloudinaryMediaStorage
-
-        cloudinary.config(cloud_name="demo", api_key="k", api_secret="s")
-        self.storage = CloudinaryMediaStorage(folder="portfolio")
-
-    def test_image_and_document_urls(self):
-        image = self.storage.url("projects/covers/nexora.jpg")
-        self.assertTrue(image.startswith("https://res.cloudinary.com/demo/image/upload/"))
-        self.assertTrue(image.endswith("portfolio/projects/covers/nexora.jpg"))
-        cv = self.storage.url("cv/resume.pdf")
-        self.assertIn("/raw/upload/", cv)
-        self.assertTrue(cv.endswith("portfolio/cv/resume.pdf"))
-
-    def test_save_uploads_under_public_id_and_names_are_unique(self):
-        from unittest import mock
-
+    def test_save_open_url_and_delete(self):
         from django.core.files.base import ContentFile
 
-        with mock.patch("cloudinary.uploader.upload") as upload, mock.patch(
-            "cloudinary.api.resource", side_effect=__import__("cloudinary").exceptions.NotFound
-        ):
-            name = self.storage.save("projects/covers/shot.png", ContentFile(b"png-bytes", name="shot.png"))
-        self.assertRegex(name, r"^projects/covers/shot_[0-9a-f]{8}\.png$")
-        kwargs = upload.call_args.kwargs
-        self.assertEqual(kwargs["resource_type"], "image")
-        self.assertEqual(kwargs["public_id"], f"portfolio/{name[:-4]}")
+        from apps.core.models import StoredFile
+        from apps.core.storage import DatabaseMediaStorage
 
-    def test_delete_destroys_the_resource(self):
-        from unittest import mock
+        storage = DatabaseMediaStorage()
+        name = storage.save("projects/covers/shot.png", ContentFile(b"png-bytes", name="shot.png"))
+        self.assertEqual(name, "projects/covers/shot.png")
+        again = storage.save("projects/covers/shot.png", ContentFile(b"other", name="shot.png"))
+        self.assertNotEqual(again, name)
+        self.assertEqual(storage.open(name).read(), b"png-bytes")
+        self.assertEqual(storage.size(name), 9)
+        self.assertEqual(storage.url(name), "/media/projects/covers/shot.png")
+        self.assertEqual(StoredFile.objects.get(name=name).content_type, "image/png")
+        storage.delete(name)
+        self.assertFalse(storage.exists(name))
 
-        with mock.patch("cloudinary.uploader.destroy") as destroy:
-            self.storage.delete("cv/resume.pdf")
-        destroy.assert_called_once_with("portfolio/cv/resume.pdf", resource_type="raw", invalidate=True)
+    def test_media_view_serves_bytes_with_cache_headers(self):
+        from apps.core.models import StoredFile
+        from apps.core.views import media_file
+
+        StoredFile.objects.create(name="profile/me.jpg", content=b"jpeg", content_type="image/jpeg", size=4)
+        request = RequestFactory().get("/media/profile/me.jpg")
+        response = media_file(request, "profile/me.jpg")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.content, b"jpeg")
+        self.assertEqual(response["Content-Type"], "image/jpeg")
+        self.assertIn("immutable", response["Cache-Control"])
+        with self.assertRaises(Http404):
+            media_file(RequestFactory().get("/media/missing.jpg"), "missing.jpg")

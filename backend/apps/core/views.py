@@ -1,4 +1,6 @@
 from django.db import connection
+from django.http import Http404, HttpResponse
+from django.views.decorators.http import require_GET
 from rest_framework import permissions, serializers
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
 from rest_framework.response import Response
@@ -11,7 +13,7 @@ from apps.projects.models import Project
 from apps.services.models import Service
 from apps.skills.models import Skill
 
-from .models import ActivityLog
+from .models import ActivityLog, StoredFile
 
 
 @api_view(["GET"])
@@ -63,3 +65,17 @@ class DashboardView(APIView):
                 ],
             }
         )
+
+
+@require_GET
+def media_file(request, path: str):
+    """Serve a media file kept by DatabaseMediaStorage. Names are unique, so caches may keep it forever."""
+    stored = StoredFile.objects.filter(name=path).only("content", "content_type", "size").first()
+    if stored is None:
+        raise Http404("Media file not found")
+    response = HttpResponse(bytes(stored.content), content_type=stored.content_type)
+    response["Content-Length"] = str(stored.size)
+    response["Cache-Control"] = "public, max-age=31536000, immutable"
+    response["Content-Disposition"] = "inline"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

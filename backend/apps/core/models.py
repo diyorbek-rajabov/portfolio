@@ -41,3 +41,23 @@ class ActivityLog(models.Model):
     @classmethod
     def record(cls, action: str, entity: str, label: str, actor: str = "") -> None:
         cls.objects.create(action=action, entity=entity, label=str(label)[:255], actor=actor)
+
+
+class StoredFile(models.Model):
+    """An uploaded media file kept in the database.
+
+    Used on hosts whose disk is wiped on every restart (Render's free plan): a
+    portfolio has a few megabytes of images, which fit comfortably in Postgres.
+    """
+
+    name = models.CharField(max_length=255, unique=True)
+    content = models.BinaryField()
+    content_type = models.CharField(max_length=100)
+    size = models.PositiveIntegerField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ("name",)
+
+    def __str__(self) -> str:
+        return self.name
