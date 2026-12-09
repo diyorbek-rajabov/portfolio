@@ -43,6 +43,8 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Hide the idle dev-mode badge (errors still surface in development).
+  devIndicators: false,
   images: {
     remotePatterns: remotePatterns(),
     qualities: [75, 90],
