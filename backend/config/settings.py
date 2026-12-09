@@ -154,6 +154,10 @@ if AWS_STORAGE_BUCKET_NAME:
     AWS_DEFAULT_ACL = None
     AWS_S3_FILE_OVERWRITE = False
     MEDIA_STORAGE_BACKEND = "storages.backends.s3.S3Storage"
+elif env("CLOUDINARY_URL"):
+    # Cloudinary (free, no card): the SDK reads CLOUDINARY_URL from the environment itself.
+    CLOUDINARY_FOLDER = env("CLOUDINARY_FOLDER", "portfolio")
+    MEDIA_STORAGE_BACKEND = "apps.core.storage.CloudinaryMediaStorage"
 else:
     MEDIA_STORAGE_BACKEND = "django.core.files.storage.FileSystemStorage"
 
@@ -167,7 +171,7 @@ STORAGES = {
 }
 
 # Serve uploaded media from Django itself when no object storage is configured.
-SERVE_MEDIA = env_bool("DJANGO_SERVE_MEDIA", not AWS_STORAGE_BUCKET_NAME)
+SERVE_MEDIA = env_bool("DJANGO_SERVE_MEDIA", MEDIA_STORAGE_BACKEND.endswith("FileSystemStorage"))
 
 DATA_UPLOAD_MAX_MEMORY_SIZE = 12 * 1024 * 1024
 FILE_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024

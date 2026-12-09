@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import override_settings
+from django.test import SimpleTestCase, override_settings
 from PIL import Image
 from rest_framework.test import APITestCase
 
@@ -281,3 +281,44 @@ class AdminCrudTests(BaseAPITest):
         res = self.client.get("/api/admin/dashboard/")
         self.assertEqual(res.status_code, 200)
         self.assertIn("projects", res.data["stats"])
+
+
+class CloudinaryMediaStorageTests(SimpleTestCase):
+    """The Cloudinary backend maps Django paths to public ids without calling the network in tests."""
+
+    def setUp(self):
+        import cloudinary
+
+        from apps.core.storage import CloudinaryMediaStorage
+
+        cloudinary.config(cloud_name="demo", api_key="k", api_secret="s")
+        self.storage = CloudinaryMediaStorage(folder="portfolio")
+
+    def test_image_and_document_urls(self):
+        image = self.storage.url("projects/covers/nexora.jpg")
+        self.assertTrue(image.startswith("https://res.cloudinary.com/demo/image/upload/"))
+        self.assertTrue(image.endswith("portfolio/projects/covers/nexora.jpg"))
+        cv = self.storage.url("cv/resume.pdf")
+        self.assertIn("/raw/upload/", cv)
+        self.assertTrue(cv.endswith("portfolio/cv/resume.pdf"))
+
+    def test_save_uploads_under_public_id_and_names_are_unique(self):
+        from unittest import mock
+
+        from django.core.files.base import ContentFile
+
+        with mock.patch("cloudinary.uploader.upload") as upload, mock.patch(
+            "cloudinary.api.resource", side_effect=__import__("cloudinary").exceptions.NotFound
+        ):
+            name = self.storage.save("projects/covers/shot.png", ContentFile(b"png-bytes", name="shot.png"))
+        self.assertRegex(name, r"^projects/covers/shot_[0-9a-f]{8}\.png$")
+        kwargs = upload.call_args.kwargs
+        self.assertEqual(kwargs["resource_type"], "image")
+        self.assertEqual(kwargs["public_id"], f"portfolio/{name[:-4]}")
+
+    def test_delete_destroys_the_resource(self):
+        from unittest import mock
+
+        with mock.patch("cloudinary.uploader.destroy") as destroy:
+            self.storage.delete("cv/resume.pdf")
+        destroy.assert_called_once_with("portfolio/cv/resume.pdf", resource_type="raw", invalidate=True)
