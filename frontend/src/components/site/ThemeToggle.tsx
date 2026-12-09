@@ -29,7 +29,7 @@ export function ThemeToggle({ className }: { className?: string }) {
     <button
       type="button"
       onClick={() => {
-        applyTheme(next, { animate: true });
+        applyTheme(next);
         try {
           localStorage.setItem(THEME_STORAGE_KEY, next);
         } catch {

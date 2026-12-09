@@ -15,11 +15,11 @@ export function readStoredTheme(): Theme {
   }
 }
 
-export function applyTheme(theme: Theme, { animate = false } = {}) {
+/** Switches the theme in a single frame: transitions are paused so nothing fades in late. */
+export function applyTheme(theme: Theme) {
   const root = document.documentElement;
-  if (animate) {
-    root.classList.add("theme-switching");
-    window.setTimeout(() => root.classList.remove("theme-switching"), 400);
-  }
+  root.classList.add("theme-switching");
   root.classList.toggle("light", theme === "light");
+  void root.offsetHeight; // apply the new colours now, while transitions are off
+  requestAnimationFrame(() => root.classList.remove("theme-switching"));
 }

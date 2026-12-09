@@ -84,14 +84,12 @@ html.light .tech-icon {
 html.light .noise::before {
   opacity: 0.02;
 }
+/* While the theme flips, every transition is paused so the whole page changes in one frame. */
 html.theme-switching,
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
-  transition:
-    background-color 0.35s ease,
-    border-color 0.35s ease,
-    color 0.35s ease !important;
+  transition: none !important;
 }
 
 /* ==========================================================================
